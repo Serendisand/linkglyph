@@ -7,7 +7,6 @@ on:
         description: "版本号（仅填数字，例如 0.4.0，v 会自动补上）"
         required: true
         type: string
-        # 不设置 default
 
 permissions:
   contents: write
@@ -16,12 +15,23 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout requested tag
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          fetch-tags: true
-          ref: v${{ inputs.tag }}
+
+      - name: Ensure tag exists
+        shell: bash
+        run: |
+          TAG="v${{ inputs.tag }}"
+          if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG 已存在，检出该 tag"
+            git checkout "$TAG"
+          else
+            echo "Tag $TAG 不存在，基于当前分支 HEAD 创建并推送"
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
