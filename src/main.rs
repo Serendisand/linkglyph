@@ -21,6 +21,10 @@ use theme::{Fonts, Rgb};
 const WIN_W: i32 = 620;
 const WIN_H: i32 = 552;
 
+/// 与 build.rs 导出的窗口图标像素尺寸保持一致。
+const APP_ICON_SIDE: i32 = 64;
+const APP_ICON_RGBA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/app_icon_64.rgba"));
+
 const CARD_X: i32 = 20;
 const CARD_Y: i32 = 14;
 const CARD_W: i32 = 568;
@@ -159,6 +163,10 @@ fn main() {
     let mut wind = Window::new(0, 0, WIN_W, WIN_H, "LinkGlyph").center_screen();
     wind.set_color(fltk::enums::Color::from_rgb(theme::CREAM.0, theme::CREAM.1, theme::CREAM.2));
     wind.make_resizable(false);
+    // FLTK 在 Windows 上默认给窗口挂系统通用图标，这里换成打包时的应用图标
+    if let Ok(icon) = RgbImage::new(APP_ICON_RGBA, APP_ICON_SIDE, APP_ICON_SIDE, ColorDepth::Rgba8) {
+        wind.set_icon(Some(icon));
+    }
 
     let mut canvas = Frame::new(0, 0, WIN_W, WIN_H, None);
     canvas.set_frame(FrameType::NoBox);
