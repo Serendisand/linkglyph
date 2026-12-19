@@ -24,6 +24,7 @@ impl Lang {
             (Lang::Zh, "applied") => "图标已应用",
             (Lang::Zh, "error_lnk") => "无法读取快捷方式",
             (Lang::Zh, "error_icon") => "图标格式不支持或转换失败，已禁止使用",
+            (Lang::Zh, "error_apply") => "写入快捷方式失败",
             (Lang::Zh, "target") => "目标",
             (Lang::Zh, "source") => "图标",
 
@@ -37,6 +38,7 @@ impl Lang {
             (Lang::En, "applied") => "Icon applied",
             (Lang::En, "error_lnk") => "Failed to read shortcut",
             (Lang::En, "error_icon") => "Unsupported icon format or conversion failed",
+            (Lang::En, "error_apply") => "Failed to write shortcut",
             (Lang::En, "target") => "Target",
             (Lang::En, "source") => "Icon",
 

@@ -9,11 +9,35 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+/// 状态栏消息以结构化形式保存，切换语言时可重新渲染。
+enum Message {
+    None,
+    Applied,
+    NoLnk,
+    NoIcon,
+    ErrorLnk(String),
+    ErrorIcon(String),
+    ErrorApply(String),
+}
+
+fn message_text(msg: &Message, lang: Lang) -> String {
+    match msg {
+        Message::None => String::new(),
+        Message::Applied => lang.tr("applied").to_string(),
+        Message::NoLnk => lang.tr("no_lnk").to_string(),
+        Message::NoIcon => lang.tr("no_icon").to_string(),
+        Message::ErrorLnk(d) => format!("{}: {d}", lang.tr("error_lnk")),
+        Message::ErrorIcon(d) => format!("{}: {d}", lang.tr("error_icon")),
+        Message::ErrorApply(d) => format!("{}: {d}", lang.tr("error_apply")),
+    }
+}
+
 struct State {
     lang: Lang,
     lnk: Option<PathBuf>,
     icon: Option<PathBuf>,
     target: Option<PathBuf>,
+    message: Message,
 }
 
 fn main() {
@@ -54,6 +78,7 @@ fn main() {
         lnk: None,
         icon: None,
         target: None,
+        message: Message::None,
     }));
 
     // 初始中文文案
@@ -110,7 +135,7 @@ fn main() {
                 icon_label_c.set_label(lang.tr("no_icon"));
             }
 
-            message_label_c.set_label("");
+            message_label_c.set_label(&message_text(&s.message, lang));
         });
     }
 
@@ -132,6 +157,7 @@ fn main() {
                     Ok(info) => {
                         s.lnk = Some(info.path.clone());
                         s.target = info.target.clone();
+                        s.message = Message::None;
 
                         lnk_label_c.set_label(&info.path.display().to_string());
                         if let Some(t) = &info.target {
@@ -146,8 +172,14 @@ fn main() {
                         message_label_c.set_label("");
                     }
                     Err(e) => {
-                        let msg = format!("{}: {e}", lang.tr("error_lnk"));
-                        message_label_c.set_label(&msg);
+                        // 读取失败则清空旧选择，避免误应用到上一个快捷方式
+                        s.lnk = None;
+                        s.target = None;
+                        s.message = Message::ErrorLnk(e);
+
+                        lnk_label_c.set_label(lang.tr("no_lnk"));
+                        target_label_c.set_label("");
+                        message_label_c.set_label(&message_text(&s.message, lang));
                     }
                 }
             }
@@ -173,6 +205,7 @@ fn main() {
                 match icon::ensure_ico(&p) {
                     Ok(ico_path) => {
                         s.icon = Some(ico_path.clone());
+                        s.message = Message::None;
                         icon_label_c.set_label(&format!(
                             "{}: {}",
                             lang.tr("source"),
@@ -182,9 +215,9 @@ fn main() {
                     }
                     Err(e) => {
                         s.icon = None;
+                        s.message = Message::ErrorIcon(e);
                         icon_label_c.set_label(lang.tr("no_icon"));
-                        let msg = format!("{}: {e}", lang.tr("error_icon"));
-                        message_label_c.set_label(&msg);
+                        message_label_c.set_label(&message_text(&s.message, lang));
                     }
                 }
             }
@@ -197,20 +230,23 @@ fn main() {
         let mut message_label_c = message_label.clone();
 
         apply_btn.set_callback(move |_| {
-            let s = state.borrow();
+            let mut s = state.borrow_mut();
             let lang = s.lang;
-            match (&s.lnk, &s.icon) {
+            s.message = match (&s.lnk, &s.icon) {
                 (Some(lnk), Some(ico)) => match shortcut::apply_icon(lnk, ico) {
-                    Ok(()) => message_label_c.set_label(lang.tr("applied")),
-                    Err(e) => message_label_c.set_label(&format!("Error: {e}")),
+                    Ok(()) => Message::Applied,
+                    Err(e) => Message::ErrorApply(e),
                 },
-                (None, _) => message_label_c.set_label(lang.tr("no_lnk")),
-                (_, None) => message_label_c.set_label(lang.tr("no_icon")),
-            }
+                (None, _) => Message::NoLnk,
+                (_, None) => Message::NoIcon,
+            };
+            message_label_c.set_label(&message_text(&s.message, lang));
         });
     }
 
     wind.end();
     wind.show();
-    app.run().unwrap();
+    if let Err(e) = app.run() {
+        eprintln!("LinkGlyph: {e}");
+    }
 }
