@@ -1,15 +1,106 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod i18n;
 mod icon;
 mod shortcut;
+mod theme;
 
-use fltk::enums::{Align, FrameType};
-use fltk::{app, button::Button, frame::Frame, prelude::*, window::Window};
+use fltk::dialog::{self, FileDialogAction};
+use fltk::enums::{Align, ColorDepth, Cursor, Event, FrameType};
+use fltk::frame::Frame;
+use fltk::image::RgbImage;
+use fltk::prelude::*;
+use fltk::{app, draw, window::Window};
 use i18n::Lang;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use theme::{Fonts, Rgb};
 
-/// 状态栏消息以结构化形式保存，切换语言时可重新渲染。
+// ---------- 窗口与布局（逻辑像素） ----------
+const WIN_W: i32 = 620;
+const WIN_H: i32 = 552;
+
+const CARD_X: i32 = 20;
+const CARD_Y: i32 = 14;
+const CARD_W: i32 = 568;
+const CARD_H: i32 = 515;
+
+const CX: i32 = 47; // 主内容左边界
+const CW: i32 = 514; // 主内容宽度
+const CR: i32 = CX + CW;
+
+const HEAD_Y: i32 = 39;
+const MARK: i32 = 52;
+
+const STEP_X: i32 = CX;
+const STEP_W: i32 = CW;
+const STEP1_Y: i32 = 111;
+const STEP1_H: i32 = 130;
+const STEP2_Y: i32 = 257;
+const STEP2_H: i32 = 138;
+
+const SX: i32 = 66; // 步骤卡片内左边界
+const SR: i32 = 542; // 步骤卡片内右边界
+const ROW1_1: i32 = 128;
+const ROW1_2: i32 = 274;
+const CHIP_Y: i32 = 170;
+const CHIP_H: i32 = 30;
+const TARGET_Y: i32 = 208;
+const PREVIEW_Y: i32 = 318;
+const PREVIEW_SIDE: i32 = 64;
+
+const APPLY_Y: i32 = 415;
+const APPLY_H: i32 = 50;
+const STATUS_Y: i32 = 481;
+const STATUS_H: i32 = 30;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Control {
+    Lang,
+    PickLnk,
+    PickIcon,
+    Apply,
+}
+
+#[derive(Clone, Copy)]
+struct Rect {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+impl Rect {
+    fn contains(&self, px: i32, py: i32) -> bool {
+        px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
+    }
+
+    fn inflate(&self, d: i32) -> Rect {
+        Rect { x: self.x - d, y: self.y - d, w: self.w + 2 * d, h: self.h + 2 * d }
+    }
+}
+
+struct Rects {
+    lang: Rect,
+    pick_lnk: Rect,
+    pick_icon: Rect,
+    apply: Rect,
+}
+
+fn compute_rects(f: &Fonts, lang: Lang) -> Rects {
+    let lang_w = theme::measure(f.bold, 13, lang.tr("lang")) + 28;
+    let pick_lnk_w = theme::measure(f.bold, 13, lang.tr("pick_lnk")) + 32;
+    let pick_icon_w = theme::measure(f.bold, 13, lang.tr("pick_icon")) + 32;
+    Rects {
+        lang: Rect { x: CR - lang_w, y: 45, w: lang_w, h: 32 },
+        pick_lnk: Rect { x: SR - pick_lnk_w, y: ROW1_1, w: pick_lnk_w, h: 32 },
+        pick_icon: Rect { x: SR - pick_icon_w, y: ROW1_2, w: pick_icon_w, h: 32 },
+        apply: Rect { x: CX, y: APPLY_Y, w: CW, h: APPLY_H },
+    }
+}
+
+// ---------- 状态 ----------
 enum Message {
     None,
     Applied,
@@ -20,218 +111,264 @@ enum Message {
     ErrorApply(String),
 }
 
-fn message_text(msg: &Message, lang: Lang) -> String {
-    match msg {
-        Message::None => String::new(),
-        Message::Applied => lang.tr("applied").to_string(),
-        Message::NoLnk => lang.tr("no_lnk").to_string(),
-        Message::NoIcon => lang.tr("no_icon").to_string(),
-        Message::ErrorLnk(d) => format!("{}: {d}", lang.tr("error_lnk")),
-        Message::ErrorIcon(d) => format!("{}: {d}", lang.tr("error_icon")),
-        Message::ErrorApply(d) => format!("{}: {d}", lang.tr("error_apply")),
+#[derive(Clone, Copy)]
+enum MsgKind {
+    Ok,
+    Err,
+}
+
+impl Message {
+    fn kind(&self) -> Option<MsgKind> {
+        match self {
+            Message::None => None,
+            Message::Applied => Some(MsgKind::Ok),
+            _ => Some(MsgKind::Err),
+        }
+    }
+
+    fn text(&self, lang: Lang) -> String {
+        match self {
+            Message::None => String::new(),
+            Message::Applied => lang.tr("applied").to_string(),
+            Message::NoLnk => lang.tr("need_lnk").to_string(),
+            Message::NoIcon => lang.tr("need_icon").to_string(),
+            Message::ErrorLnk(d) => format!("{}: {d}", lang.tr("error_lnk")),
+            Message::ErrorIcon(d) => format!("{}: {d}", lang.tr("error_icon")),
+            Message::ErrorApply(d) => format!("{}: {d}", lang.tr("error_apply")),
+        }
     }
 }
 
 struct State {
     lang: Lang,
+    fonts: Fonts,
     lnk: Option<PathBuf>,
-    icon: Option<PathBuf>,
     target: Option<PathBuf>,
+    icon: Option<PathBuf>,
+    icon_name: Option<String>,
+    preview: Option<RgbImage>,
     message: Message,
+    hover: Option<Control>,
+    pressed: Option<Control>,
 }
 
 fn main() {
-    let app = app::App::default();
-    let mut wind = Window::new(140, 140, 560, 400, "LinkGlyph");
-    wind.set_color(fltk::enums::Color::White);
+    let _app = app::App::default().load_system_fonts();
+    let fonts = Fonts::load();
 
-    // ---------- 控件 ----------
-    let mut title = Frame::new(20, 15, 420, 30, "LinkGlyph");
-    title.set_label_size(18);
-    title.set_align(Align::Left | Align::Inside);
-    title.set_frame(FrameType::NoBox);
+    let mut wind = Window::new(0, 0, WIN_W, WIN_H, "LinkGlyph").center_screen();
+    wind.set_color(fltk::enums::Color::from_rgb(theme::CREAM.0, theme::CREAM.1, theme::CREAM.2));
+    wind.make_resizable(false);
 
-    let mut lang_btn = Button::new(460, 15, 80, 30, "English");
+    let mut canvas = Frame::new(0, 0, WIN_W, WIN_H, None);
+    canvas.set_frame(FrameType::NoBox);
+    canvas.clear_visible_focus();
 
-    let mut select_lnk = Button::new(20, 65, 520, 40, "Select Shortcut");
-    let mut lnk_label = Frame::new(20, 110, 520, 22, "No shortcut selected");
-    lnk_label.set_align(Align::Left | Align::Inside);
-    lnk_label.set_frame(FrameType::NoBox);
-
-    let mut target_label = Frame::new(20, 134, 520, 22, "");
-    target_label.set_align(Align::Left | Align::Inside);
-    target_label.set_frame(FrameType::NoBox);
-
-    let mut select_icon = Button::new(20, 175, 520, 40, "Select Icon File");
-    let mut icon_label = Frame::new(20, 220, 520, 22, "No icon selected");
-    icon_label.set_align(Align::Left | Align::Inside);
-    icon_label.set_frame(FrameType::NoBox);
-
-    let mut apply_btn = Button::new(20, 260, 520, 48, "Apply Icon");
-    let mut message_label = Frame::new(20, 320, 520, 50, "");
-    message_label.set_align(Align::Left | Align::Inside | Align::Wrap);
-    message_label.set_frame(FrameType::NoBox);
-
-    // ---------- 共享状态 ----------
     let state = Rc::new(RefCell::new(State {
         lang: Lang::Zh,
+        fonts,
         lnk: None,
-        icon: None,
         target: None,
+        icon: None,
+        icon_name: None,
+        preview: None,
         message: Message::None,
+        hover: None,
+        pressed: None,
     }));
 
-    // 初始中文文案
     {
-        let s = state.borrow();
-        title.set_label(s.lang.tr("title"));
-        select_lnk.set_label(s.lang.tr("select_lnk"));
-        select_icon.set_label(s.lang.tr("select_icon"));
-        apply_btn.set_label(s.lang.tr("apply"));
-        lang_btn.set_label(s.lang.tr("lang"));
-        lnk_label.set_label(s.lang.tr("no_lnk"));
-        icon_label.set_label(s.lang.tr("no_icon"));
-    }
-
-    // ---------- 语言切换 ----------
-    {
-        let state = state.clone();
-        let mut title_c = title.clone();
-        let mut select_lnk_c = select_lnk.clone();
-        let mut select_icon_c = select_icon.clone();
-        let mut apply_btn_c = apply_btn.clone();
-        let mut lang_btn_c = lang_btn.clone();
-        let mut lnk_label_c = lnk_label.clone();
-        let mut icon_label_c = icon_label.clone();
-        let mut target_label_c = target_label.clone();
-        let mut message_label_c = message_label.clone();
-
-        lang_btn.set_callback(move |_| {
-            let mut s = state.borrow_mut();
-            s.lang.toggle();
-            let lang = s.lang;
-
-            title_c.set_label(lang.tr("title"));
-            select_lnk_c.set_label(lang.tr("select_lnk"));
-            select_icon_c.set_label(lang.tr("select_icon"));
-            apply_btn_c.set_label(lang.tr("apply"));
-            lang_btn_c.set_label(lang.tr("lang"));
-
-            if let Some(lnk) = &s.lnk {
-                lnk_label_c.set_label(&lnk.display().to_string());
-            } else {
-                lnk_label_c.set_label(lang.tr("no_lnk"));
-            }
-
-            if let Some(t) = &s.target {
-                target_label_c.set_label(&format!("{}: {}", lang.tr("target"), t.display()));
-            } else {
-                target_label_c.set_label("");
-            }
-
-            if let Some(ico) = &s.icon {
-                icon_label_c.set_label(&format!("{}: {}", lang.tr("source"), ico.display()));
-            } else {
-                icon_label_c.set_label(lang.tr("no_icon"));
-            }
-
-            message_label_c.set_label(&message_text(&s.message, lang));
+        let state_d = state.clone();
+        canvas.draw(move |_| {
+            let mut s = state_d.borrow_mut();
+            draw_ui(&mut s);
         });
     }
 
-    // ---------- 选择快捷方式 ----------
     {
-        let state = state.clone();
-        let mut lnk_label_c = lnk_label.clone();
-        let mut target_label_c = target_label.clone();
-        let mut message_label_c = message_label.clone();
+        let state_h = state.clone();
+        canvas.handle(move |w, ev| handle_event(w, ev, &state_h));
+    }
 
-        select_lnk.set_callback(move |_| {
-            if let Some(p) = rfd::FileDialog::new()
-                .add_filter("Shortcut", &["lnk"])
-                .pick_file()
+    wind.end();
+    wind.show();
+    if let Err(e) = _app.run() {
+        // 子系统为 windows 时无控制台，写入日志文件兜底
+        if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
+            let log = PathBuf::from(dir).join("LinkGlyph").join("error.log");
+            let _ = std::fs::create_dir_all(log.parent().unwrap_or(std::path::Path::new(".")));
+            let _ = std::fs::write(&log, format!("LinkGlyph: {e}\n"));
+        }
+    }
+}
+
+// ---------- 事件处理 ----------
+fn hit_test(s: &State, x: i32, y: i32) -> Option<Control> {
+    let r = compute_rects(&s.fonts, s.lang);
+    if r.lang.inflate(2).contains(x, y) {
+        return Some(Control::Lang);
+    }
+    if r.pick_lnk.inflate(3).contains(x, y) {
+        return Some(Control::PickLnk);
+    }
+    if r.pick_icon.inflate(3).contains(x, y) {
+        return Some(Control::PickIcon);
+    }
+    // 应用按钮悬停时会上移，命中区跟着放宽
+    if r.apply.inflate(4).contains(x, y) {
+        return Some(Control::Apply);
+    }
+    None
+}
+
+fn handle_event(w: &mut Frame, ev: Event, state: &Rc<RefCell<State>>) -> bool {
+    match ev {
+        Event::Enter | Event::Move | Event::Drag => {
+            let (x, y) = (app::event_x(), app::event_y());
+            let mut s = state.borrow_mut();
+            let h = hit_test(&s, x, y);
+            if s.hover != h {
+                s.hover = h;
+                draw::set_cursor(if h.is_some() { Cursor::Hand } else { Cursor::Default });
+                drop(s);
+                w.redraw();
+            }
+            true
+        }
+        Event::Leave => {
             {
                 let mut s = state.borrow_mut();
-                let lang = s.lang;
-                match shortcut::load(&p) {
-                    Ok(info) => {
-                        s.lnk = Some(info.path.clone());
-                        s.target = info.target.clone();
-                        s.message = Message::None;
+                if s.hover.is_some() || s.pressed.is_some() {
+                    s.hover = None;
+                    s.pressed = None;
+                    drop(s);
+                    w.redraw();
+                }
+            }
+            draw::set_cursor(Cursor::Default);
+            true
+        }
+        Event::Push => {
+            let (x, y) = (app::event_x(), app::event_y());
+            let mut s = state.borrow_mut();
+            if let Some(c) = hit_test(&s, x, y) {
+                s.pressed = Some(c);
+                s.hover = Some(c);
+                drop(s);
+                w.redraw();
+                true
+            } else {
+                false
+            }
+        }
+        Event::Released => {
+            let (x, y) = (app::event_x(), app::event_y());
+            let (action, had_pressed) = {
+                let mut s = state.borrow_mut();
+                let pressed = s.pressed.take();
+                let hit = hit_test(&s, x, y);
+                let action = match pressed {
+                    Some(p) if Some(p) == hit => Some(p),
+                    _ => None,
+                };
+                (action, pressed.is_some())
+            };
+            if let Some(a) = action {
+                perform(a, state, w);
+            }
+            if had_pressed {
+                w.redraw();
+            }
+            true
+        }
+        _ => false,
+    }
+}
 
-                        lnk_label_c.set_label(&info.path.display().to_string());
-                        if let Some(t) = &info.target {
-                            target_label_c.set_label(&format!(
-                                "{}: {}",
-                                lang.tr("target"),
-                                t.display()
-                            ));
-                        } else {
-                            target_label_c.set_label("");
+fn pick_file(title: &str, filter: &str) -> Result<Option<PathBuf>, String> {
+    // 用 FLTK 自带原生文件框（GetOpenFileNameW），避开 rfd 与 FLTK 的 COM 初始化冲突
+    let mut fc = dialog::NativeFileChooser::new(dialog::FileDialogType::BrowseFile);
+    fc.set_title(title);
+    fc.set_filter(filter);
+    match fc.try_show() {
+        Ok(FileDialogAction::Success) => {
+            let p = fc.filename();
+            if p.as_os_str().is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(p))
+            }
+        }
+        Ok(FileDialogAction::Cancelled) => Ok(None),
+        Err(e) => Err(format!("dialog: {e}")),
+    }
+}
+
+fn perform(action: Control, state: &Rc<RefCell<State>>, w: &mut Frame) {
+    match action {
+        Control::Lang => {
+            state.borrow_mut().lang.toggle();
+        }
+        Control::PickLnk => {
+            let lang = state.borrow().lang;
+            let title = lang.tr("dlg_lnk_title");
+            match pick_file(title, "Shortcut\t*.lnk") {
+                Ok(Some(p)) => {
+                    let result = shortcut::load(&p);
+                    let mut s = state.borrow_mut();
+                    match result {
+                        Ok(info) => {
+                            s.lnk = Some(info.path);
+                            s.target = info.target;
+                            s.message = Message::None;
                         }
-                        message_label_c.set_label("");
-                    }
-                    Err(e) => {
-                        // 读取失败则清空旧选择，避免误应用到上一个快捷方式
-                        s.lnk = None;
-                        s.target = None;
-                        s.message = Message::ErrorLnk(e);
-
-                        lnk_label_c.set_label(lang.tr("no_lnk"));
-                        target_label_c.set_label("");
-                        message_label_c.set_label(&message_text(&s.message, lang));
+                        Err(e) => {
+                            // 读取失败则清空旧选择，避免误应用到上一个快捷方式
+                            s.lnk = None;
+                            s.target = None;
+                            s.message = Message::ErrorLnk(e);
+                        }
                     }
                 }
+                Ok(None) => {}
+                Err(e) => state.borrow_mut().message = Message::ErrorLnk(e),
             }
-        });
-    }
-
-    // ---------- 选择图标 ----------
-    {
-        let state = state.clone();
-        let mut icon_label_c = icon_label.clone();
-        let mut message_label_c = message_label.clone();
-
-        select_icon.set_callback(move |_| {
-            if let Some(p) = rfd::FileDialog::new()
-                .add_filter(
-                    "Image",
-                    &["ico", "png", "jpg", "jpeg", "bmp", "gif", "webp", "tiff"],
-                )
-                .pick_file()
-            {
-                let mut s = state.borrow_mut();
-                let lang = s.lang;
-                match icon::ensure_ico(&p) {
-                    Ok(ico_path) => {
-                        s.icon = Some(ico_path.clone());
-                        s.message = Message::None;
-                        icon_label_c.set_label(&format!(
-                            "{}: {}",
-                            lang.tr("source"),
-                            ico_path.display()
-                        ));
-                        message_label_c.set_label("");
-                    }
-                    Err(e) => {
-                        s.icon = None;
-                        s.message = Message::ErrorIcon(e);
-                        icon_label_c.set_label(lang.tr("no_icon"));
-                        message_label_c.set_label(&message_text(&s.message, lang));
+        }
+        Control::PickIcon => {
+            let lang = state.borrow().lang;
+            let title = lang.tr("dlg_icon_title");
+            match pick_file(title, "Image\t*.{ico,png,jpg,jpeg,bmp,gif,webp,tiff}") {
+                Ok(Some(p)) => {
+                    let result = icon::ensure_ico(&p);
+                    let mut s = state.borrow_mut();
+                    match result {
+                        Ok(ico_path) => {
+                            let preview = icon::preview_rgba(&p).ok().and_then(|(pw, ph, data)| {
+                                RgbImage::new(&data, pw as i32, ph as i32, ColorDepth::Rgba8).ok()
+                            });
+                            s.icon_name = Some(
+                                p.file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| p.display().to_string()),
+                            );
+                            s.icon = Some(ico_path);
+                            s.preview = preview;
+                            s.message = Message::None;
+                        }
+                        Err(e) => {
+                            s.icon = None;
+                            s.icon_name = None;
+                            s.preview = None;
+                            s.message = Message::ErrorIcon(e);
+                        }
                     }
                 }
+                Ok(None) => {}
+                Err(e) => state.borrow_mut().message = Message::ErrorIcon(e),
             }
-        });
-    }
-
-    // ---------- 应用 ----------
-    {
-        let state = state.clone();
-        let mut message_label_c = message_label.clone();
-
-        apply_btn.set_callback(move |_| {
+        }
+        Control::Apply => {
             let mut s = state.borrow_mut();
-            let lang = s.lang;
             s.message = match (&s.lnk, &s.icon) {
                 (Some(lnk), Some(ico)) => match shortcut::apply_icon(lnk, ico) {
                     Ok(()) => Message::Applied,
@@ -240,13 +377,274 @@ fn main() {
                 (None, _) => Message::NoLnk,
                 (_, None) => Message::NoIcon,
             };
-            message_label_c.set_label(&message_text(&s.message, lang));
-        });
+        }
+    }
+    w.redraw();
+}
+
+// ---------- 绘制 ----------
+fn draw_ui(s: &mut State) {
+    let f = s.fonts;
+    let lang = s.lang;
+    let rects = compute_rects(&f, lang);
+
+    theme::polka_bg(WIN_W, WIN_H);
+    theme::sticker_card(CARD_X, CARD_Y, CARD_W, CARD_H, 24, theme::CARD, 8);
+
+    // ---- 头部 ----
+    let (mx, my) = (CX, HEAD_Y);
+    theme::round_fill(mx + 4, my + 4, MARK, MARK, 16, theme::INK);
+    theme::round_border(mx, my, MARK, MARK, 16, theme::INK, theme::LEMON, 3);
+    theme::label(f.bold, 20, "LG", mx, my, MARK, MARK, Align::Center | Align::Inside, theme::INK);
+
+    let brand_x = mx + MARK + 14;
+    theme::label(
+        f.bold,
+        26,
+        lang.tr("title"),
+        brand_x,
+        HEAD_Y - 2,
+        320,
+        34,
+        Align::Left | Align::Inside,
+        theme::INK,
+    );
+
+    let sub = lang.tr("sub");
+    let sub_w = theme::measure(f.bold, 12, sub) + 22;
+    let sub_y = HEAD_Y + 34;
+    theme::round_border(brand_x, sub_y, sub_w, 22, 11, theme::INK, theme::MINT, 2);
+    theme::label(f.bold, 12, sub, brand_x, sub_y, sub_w, 22, Align::Center | Align::Inside, theme::INK);
+
+    small_button(
+        rects.lang,
+        lang.tr("lang"),
+        &f,
+        theme::WHITE,
+        theme::LEMON,
+        s.hover == Some(Control::Lang),
+        s.pressed == Some(Control::Lang),
+    );
+
+    // ---- 步骤一：快捷方式 ----
+    theme::sticker_card(STEP_X, STEP1_Y, STEP_W, STEP1_H, 18, theme::WHITE, 5);
+    badge(SX, ROW1_1, "1", &f);
+    theme::label(
+        f.bold,
+        17,
+        lang.tr("step_lnk"),
+        SX + 32 + 12,
+        ROW1_1,
+        260,
+        32,
+        Align::Left | Align::Inside,
+        theme::INK,
+    );
+    small_button(
+        rects.pick_lnk,
+        lang.tr("pick_lnk"),
+        &f,
+        theme::MINT,
+        theme::MINT_HOVER,
+        s.hover == Some(Control::PickLnk),
+        s.pressed == Some(Control::PickLnk),
+    );
+
+    // 路径 chip
+    let chip_max = SR - SX;
+    let text_max = chip_max - 24;
+    let (chip_text, chip_font, chip_size, chip_color) = match &s.lnk {
+        Some(p) => {
+            let raw = p.display().to_string();
+            (theme::fit(f.mono_bold, 13, &raw, text_max), f.mono_bold, 13, theme::PATH_TEXT)
+        }
+        None => (lang.tr("no_lnk").to_string(), f.bold, 13, theme::MUTED),
+    };
+    let chip_w = (theme::measure(chip_font, chip_size, &chip_text) + 24).min(chip_max);
+    theme::round_border(SX, CHIP_Y, chip_w, CHIP_H, 10, theme::CHIP_LINE, theme::CHIP_BG, 2);
+    theme::label(
+        chip_font,
+        chip_size,
+        &chip_text,
+        SX + 12,
+        CHIP_Y,
+        chip_w - 24,
+        CHIP_H,
+        Align::Left | Align::Inside,
+        chip_color,
+    );
+
+    // 目标行（仅在已选快捷方式且有目标路径时显示）
+    if let Some(t) = &s.target {
+        let tl = lang.tr("target");
+        let pw = theme::measure(f.bold, 11, tl) + 18;
+        theme::round_border(SX, TARGET_Y, pw, 20, 10, theme::INK, theme::CORAL, 2);
+        theme::label(f.bold, 11, tl, SX, TARGET_Y, pw, 20, Align::Center | Align::Inside, theme::WHITE);
+        let raw = t.display().to_string();
+        let max_w = SR - (SX + pw + 8);
+        let shown = theme::fit(f.mono, 12, &raw, max_w);
+        theme::label(
+            f.mono,
+            12,
+            &shown,
+            SX + pw + 8,
+            TARGET_Y,
+            max_w,
+            20,
+            Align::Left | Align::Inside,
+            theme::TARGET_TEXT,
+        );
     }
 
-    wind.end();
-    wind.show();
-    if let Err(e) = app.run() {
-        eprintln!("LinkGlyph: {e}");
+    // ---- 步骤二：图标文件 ----
+    theme::sticker_card(STEP_X, STEP2_Y, STEP_W, STEP2_H, 18, theme::WHITE, 5);
+    badge(SX, ROW1_2, "2", &f);
+    theme::label(
+        f.bold,
+        17,
+        lang.tr("step_icon"),
+        SX + 32 + 12,
+        ROW1_2,
+        260,
+        32,
+        Align::Left | Align::Inside,
+        theme::INK,
+    );
+    small_button(
+        rects.pick_icon,
+        lang.tr("pick_icon"),
+        &f,
+        theme::MINT,
+        theme::MINT_HOVER,
+        s.hover == Some(Control::PickIcon),
+        s.pressed == Some(Control::PickIcon),
+    );
+
+    // 图标预览框
+    theme::round_fill(SX + 3, PREVIEW_Y + 3, PREVIEW_SIDE, PREVIEW_SIDE, 16, theme::INK);
+    let box_fill = if s.preview.is_some() { theme::WHITE } else { theme::LEMON };
+    theme::round_border(SX, PREVIEW_Y, PREVIEW_SIDE, PREVIEW_SIDE, 16, theme::INK, box_fill, 3);
+    if let Some(img) = s.preview.as_mut() {
+        let inner = PREVIEW_SIDE - 2 * (3 + 6);
+        img.draw(SX + 9, PREVIEW_Y + 9, inner, inner);
+    } else {
+        theme::label(
+            f.bold,
+            26,
+            "?",
+            SX,
+            PREVIEW_Y,
+            PREVIEW_SIDE,
+            PREVIEW_SIDE,
+            Align::Center | Align::Inside,
+            theme::INK,
+        );
     }
+
+    let meta_x = SX + PREVIEW_SIDE + 14;
+    let meta_w = SR - meta_x;
+    match &s.icon_name {
+        Some(name) => {
+            let shown = theme::fit(f.bold, 14, name, meta_w);
+            theme::label(f.bold, 14, &shown, meta_x, PREVIEW_Y + 6, meta_w, 22, Align::Left | Align::Inside, theme::INK);
+        }
+        None => {
+            theme::label(
+                f.bold,
+                14,
+                lang.tr("no_icon"),
+                meta_x,
+                PREVIEW_Y + 6,
+                meta_w,
+                22,
+                Align::Left | Align::Inside,
+                theme::MUTED,
+            );
+        }
+    }
+    let hint = theme::fit(f.body, 11, lang.tr("icon_hint"), meta_w);
+    theme::label(f.body, 11, &hint, meta_x, PREVIEW_Y + 30, meta_w, 18, Align::Left | Align::Inside, theme::HINT);
+
+    // ---- 应用按钮 ----
+    let ap_hover = s.hover == Some(Control::Apply);
+    let ap_press = s.pressed == Some(Control::Apply);
+    let (dx, dy, shadow) = if ap_press {
+        (4, 4, 2)
+    } else if ap_hover {
+        (-2, -2, 8)
+    } else {
+        (0, 0, 6)
+    };
+    let (bx, by) = (rects.apply.x + dx, rects.apply.y + dy);
+    let bg = if ap_hover { theme::CORAL_HOVER } else { theme::CORAL };
+    theme::round_fill(bx + shadow, by + shadow, rects.apply.w, rects.apply.h, 25, theme::INK);
+    theme::round_border(bx, by, rects.apply.w, rects.apply.h, 25, theme::INK, bg, 3);
+    theme::label(
+        f.bold,
+        18,
+        lang.tr("apply"),
+        bx,
+        by + 1,
+        rects.apply.w,
+        rects.apply.h,
+        Align::Center | Align::Inside,
+        theme::CORAL_SHADOW,
+    );
+    theme::label(
+        f.bold,
+        18,
+        lang.tr("apply"),
+        bx,
+        by,
+        rects.apply.w,
+        rects.apply.h,
+        Align::Center | Align::Inside,
+        theme::WHITE,
+    );
+
+    // ---- 状态贴纸 ----
+    if let Some(kind) = s.message.kind() {
+        let (bg, prefix) = match kind {
+            MsgKind::Ok => (theme::LEMON, "✓ "),
+            MsgKind::Err => (theme::ERR_BG, "! "),
+        };
+        let text = format!("{prefix}{}", s.message.text(lang));
+        let sw = (theme::measure(f.bold, 13, &text) + 36).min(CW);
+        let sx = CX + (CW - sw) / 2;
+        theme::round_fill(sx + 3, STATUS_Y + 3, sw, STATUS_H, 12, theme::INK);
+        theme::round_border(sx, STATUS_Y, sw, STATUS_H, 12, theme::INK, bg, 2);
+        let shown = theme::fit(f.bold, 13, &text, sw - 28);
+        theme::label(
+            f.bold,
+            13,
+            &shown,
+            sx,
+            STATUS_Y,
+            sw,
+            STATUS_H,
+            Align::Center | Align::Inside,
+            theme::INK,
+        );
+    }
+}
+
+fn badge(x: i32, y: i32, n: &str, f: &Fonts) {
+    theme::circle_badge(x + 16, y + 16, 16, theme::INK, theme::LEMON, 3);
+    theme::label(f.bold, 15, n, x, y, 32, 32, Align::Center | Align::Inside, theme::INK);
+}
+
+fn small_button(r: Rect, text: &str, f: &Fonts, bg: Rgb, hover_bg: Rgb, hover: bool, pressed: bool) {
+    let (dx, dy, shadow) = if pressed {
+        (2, 2, 1)
+    } else if hover {
+        (-1, -1, 4)
+    } else {
+        (0, 0, 3)
+    };
+    let (x, y) = (r.x + dx, r.y + dy);
+    let fill = if hover { hover_bg } else { bg };
+    theme::round_fill(x + shadow, y + shadow, r.w, r.h, r.h / 2, theme::INK);
+    theme::round_border(x, y, r.w, r.h, r.h / 2, theme::INK, fill, 3);
+    let shown = theme::fit(f.bold, 13, text, r.w - 16);
+    theme::label(f.bold, 13, &shown, x, y, r.w, r.h, Align::Center | Align::Inside, theme::INK);
 }

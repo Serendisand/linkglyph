@@ -5,27 +5,51 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
 const ICON_SIZES: [u32; 6] = [16, 24, 32, 48, 64, 256];
+const PREVIEW_SIDE: u32 = 64;
 
 /// 校验或转换图片为多尺寸 ICO，并持久化到应用图标缓存目录。
 /// 任何失败都会返回 Err，调用方据此禁止应用。
 pub fn ensure_ico(input: &Path) -> Result<PathBuf, String> {
     let bytes = fs::read(input).map_err(|e| format!("read image: {e}"))?;
-    let key = fnv1a64(&bytes);
 
-    let is_ico = input
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("ico"))
-        .unwrap_or(false);
-
-    if is_ico {
+    if is_ico(input) {
         validate_ico(&bytes)?;
-        return store(&cache_dir()?, key, &bytes);
+        return store(&cache_dir()?, fnv1a64(&bytes), &bytes);
     }
 
     let img = image::load_from_memory(&bytes).map_err(|e| format!("decode image: {e}"))?;
     let ico_bytes = build_ico(&img)?;
     store(&cache_dir()?, fnv1a64(&ico_bytes), &ico_bytes)
+}
+
+/// 生成界面预览用 RGBA 数据：64x64 透明画布，等比居中。
+pub fn preview_rgba(input: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+    let bytes = fs::read(input).map_err(|e| format!("read image: {e}"))?;
+
+    let img = if is_ico(input) {
+        let dir = ico::IconDir::read(Cursor::new(&bytes)).map_err(|e| format!("invalid ico: {e}"))?;
+        let entry = dir
+            .entries()
+            .iter()
+            .max_by_key(|e| e.width() * e.height())
+            .ok_or_else(|| "invalid ico: no entries".to_string())?;
+        let icon = entry.decode().map_err(|e| format!("decode ico: {e}"))?;
+        let rgba = RgbaImage::from_raw(icon.width(), icon.height(), icon.rgba_data().to_vec())
+            .ok_or_else(|| "decode ico: bad pixel data".to_string())?;
+        DynamicImage::ImageRgba8(rgba)
+    } else {
+        image::load_from_memory(&bytes).map_err(|e| format!("decode image: {e}"))?
+    };
+
+    let canvas = fit_square(&img, PREVIEW_SIDE);
+    Ok((PREVIEW_SIDE, PREVIEW_SIDE, canvas.into_raw()))
+}
+
+fn is_ico(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("ico"))
+        .unwrap_or(false)
 }
 
 /// 校验 ICO 文件至少包含一个可解析的条目，防止坏文件直接透传。
