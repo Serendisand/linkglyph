@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- 圆角底板 -->
+  <rect x="16" y="16" width="224" height="224" rx="48"
+        fill="#F3F4F6" stroke="#1F2937" stroke-width="8"/>
+
+  <!-- 左下角快捷方式弯箭头 -->
+  <path d="M72 168 C72 148 88 132 108 132 L124 132 L124 120 L148 140 L124 160 L124 148 L108 148 C96 148 88 156 88 168"
+        fill="none" stroke="#1F2937" stroke-width="8"
+        stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- 右上被替换的“新图标”菱形 -->
+  <rect x="132" y="76" width="60" height="60" rx="10"
+        fill="#FFFFFF" stroke="#1F2937" stroke-width="8"
+        transform="rotate(45 162 106)"/>
+
+  <!-- 菱形内的实心小菱形，暗示“已写入” -->
+  <rect x="152" y="96" width="20" height="20" rx="4"
+        fill="#1F2937"
+        transform="rotate(45 162 106)"/>
+</svg>
