@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 fltk = { version = "1.4", features = ["fltk-bundled"] }
-lnk = "0.5"
+lnks = "0.2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp", "tiff"] }
 ico = "0.4"
 rfd = "0.15"
