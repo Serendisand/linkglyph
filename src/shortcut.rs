@@ -31,7 +31,7 @@ pub fn apply_icon(shortcut_path: &Path, icon_path: &Path) -> Result<(), String> 
     let mut shortcut = Shortcut::load(shortcut_path).map_err(|e| format!("load: {e}"))?;
 
     shortcut.icon = Some(lnks::Icon {
-        path: icon_abs.to_string_lossy().into_owned(),
+        path: icon_abs,
         index: 0,
     });
 
