@@ -21,7 +21,7 @@ fn main() {
     let mut wind = Window::new(140, 140, 560, 400, "LinkGlyph");
     wind.set_color(fltk::enums::Color::White);
 
-    // --- 控件 ---
+    // ---------- 控件 ----------
     let mut title = Frame::new(20, 15, 420, 30, "LinkGlyph");
     title.set_label_size(18);
     title.set_align(Align::Left | Align::Inside);
@@ -48,7 +48,7 @@ fn main() {
     message_label.set_align(Align::Left | Align::Inside | Align::Wrap);
     message_label.set_frame(FrameType::NoBox);
 
-    // --- 共享状态 ---
+    // ---------- 共享状态 ----------
     let state = Rc::new(RefCell::new(State {
         lang: Lang::Zh,
         lnk: None,
@@ -68,58 +68,58 @@ fn main() {
         icon_label.set_label(s.lang.tr("no_icon"));
     }
 
-    // --- 语言切换 ---
+    // ---------- 语言切换 ----------
     {
         let state = state.clone();
-        let mut title = title.clone();
-        let mut select_lnk = select_lnk.clone();
-        let mut select_icon = select_icon.clone();
-        let mut apply_btn = apply_btn.clone();
-        let mut lang_btn = lang_btn.clone();
-        let mut lnk_label = lnk_label.clone();
-        let mut icon_label = icon_label.clone();
-        let mut target_label = target_label.clone();
-        let mut message_label = message_label.clone();
+        let mut title_c = title.clone();
+        let mut select_lnk_c = select_lnk.clone();
+        let mut select_icon_c = select_icon.clone();
+        let mut apply_btn_c = apply_btn.clone();
+        let mut lang_btn_c = lang_btn.clone();
+        let mut lnk_label_c = lnk_label.clone();
+        let mut icon_label_c = icon_label.clone();
+        let mut target_label_c = target_label.clone();
+        let mut message_label_c = message_label.clone();
 
         lang_btn.set_callback(move |_| {
             let mut s = state.borrow_mut();
             s.lang.toggle();
             let lang = s.lang;
 
-            title.set_label(lang.tr("title"));
-            select_lnk.set_label(lang.tr("select_lnk"));
-            select_icon.set_label(lang.tr("select_icon"));
-            apply_btn.set_label(lang.tr("apply"));
-            lang_btn.set_label(lang.tr("lang"));
+            title_c.set_label(lang.tr("title"));
+            select_lnk_c.set_label(lang.tr("select_lnk"));
+            select_icon_c.set_label(lang.tr("select_icon"));
+            apply_btn_c.set_label(lang.tr("apply"));
+            lang_btn_c.set_label(lang.tr("lang"));
 
             if let Some(lnk) = &s.lnk {
-                lnk_label.set_label(&lnk.display().to_string());
+                lnk_label_c.set_label(&lnk.display().to_string());
             } else {
-                lnk_label.set_label(lang.tr("no_lnk"));
+                lnk_label_c.set_label(lang.tr("no_lnk"));
             }
 
-            match (&s.target, &s.lnk) {
-                (Some(t), _) => target_label
-                    .set_label(&format!("{}: {}", lang.tr("target"), t.display())),
-                (None, _) => target_label.set_label(""),
+            if let Some(t) = &s.target {
+                target_label_c.set_label(&format!("{}: {}", lang.tr("target"), t.display()));
+            } else {
+                target_label_c.set_label("");
             }
 
             if let Some(ico) = &s.icon {
-                icon_label.set_label(&format!("{}: {}", lang.tr("source"), ico.display()));
+                icon_label_c.set_label(&format!("{}: {}", lang.tr("source"), ico.display()));
             } else {
-                icon_label.set_label(lang.tr("no_icon"));
+                icon_label_c.set_label(lang.tr("no_icon"));
             }
 
-            message_label.set_label("");
+            message_label_c.set_label("");
         });
     }
 
-    // --- 选择快捷方式 ---
+    // ---------- 选择快捷方式 ----------
     {
         let state = state.clone();
-        let mut lnk_label = lnk_label.clone();
-        let mut target_label = target_label.clone();
-        let mut message_label = message_label.clone();
+        let mut lnk_label_c = lnk_label.clone();
+        let mut target_label_c = target_label.clone();
+        let mut message_label_c = message_label.clone();
 
         select_lnk.set_callback(move |_| {
             if let Some(p) = rfd::FileDialog::new()
@@ -127,43 +127,45 @@ fn main() {
                 .pick_file()
             {
                 let mut s = state.borrow_mut();
+                let lang = s.lang;
                 match shortcut::load(&p) {
                     Ok(info) => {
-                        let lang = s.lang;
                         s.lnk = Some(info.path.clone());
                         s.target = info.target.clone();
 
-                        lnk_label.set_label(&info.path.display().to_string());
+                        lnk_label_c.set_label(&info.path.display().to_string());
                         if let Some(t) = &info.target {
-                            target_label.set_label(&format!(
+                            target_label_c.set_label(&format!(
                                 "{}: {}",
                                 lang.tr("target"),
                                 t.display()
                             ));
                         } else {
-                            target_label.set_label("");
+                            target_label_c.set_label("");
                         }
-                        message_label.set_label("");
+                        message_label_c.set_label("");
                     }
                     Err(e) => {
-                        let lang = s.lang;
                         let msg = format!("{}: {e}", lang.tr("error_lnk"));
-                        message_label.set_label(&msg);
+                        message_label_c.set_label(&msg);
                     }
                 }
             }
         });
     }
 
-    // --- 选择图标 ---
+    // ---------- 选择图标 ----------
     {
         let state = state.clone();
-        let mut icon_label = icon_label.clone();
-        let mut message_label = message_label.clone();
+        let mut icon_label_c = icon_label.clone();
+        let mut message_label_c = message_label.clone();
 
         select_icon.set_callback(move |_| {
             if let Some(p) = rfd::FileDialog::new()
-                .add_filter("Image", &["ico", "png", "jpg", "jpeg", "bmp", "gif", "webp", "tiff"])
+                .add_filter(
+                    "Image",
+                    &["ico", "png", "jpg", "jpeg", "bmp", "gif", "webp", "tiff"],
+                )
                 .pick_file()
             {
                 let mut s = state.borrow_mut();
@@ -171,39 +173,39 @@ fn main() {
                 match icon::ensure_ico(&p) {
                     Ok(ico_path) => {
                         s.icon = Some(ico_path.clone());
-                        icon_label.set_label(&format!(
+                        icon_label_c.set_label(&format!(
                             "{}: {}",
                             lang.tr("source"),
                             ico_path.display()
                         ));
-                        message_label.set_label("");
+                        message_label_c.set_label("");
                     }
                     Err(e) => {
                         s.icon = None;
-                        icon_label.set_label(lang.tr("no_icon"));
+                        icon_label_c.set_label(lang.tr("no_icon"));
                         let msg = format!("{}: {e}", lang.tr("error_icon"));
-                        message_label.set_label(&msg);
+                        message_label_c.set_label(&msg);
                     }
                 }
             }
         });
     }
 
-    // --- 应用 ---
+    // ---------- 应用 ----------
     {
         let state = state.clone();
-        let mut message_label = message_label.clone();
+        let mut message_label_c = message_label.clone();
 
         apply_btn.set_callback(move |_| {
             let s = state.borrow();
             let lang = s.lang;
             match (&s.lnk, &s.icon) {
                 (Some(lnk), Some(ico)) => match shortcut::apply_icon(lnk, ico) {
-                    Ok(()) => message_label.set_label(lang.tr("applied")),
-                    Err(e) => message_label.set_label(&format!("Error: {e}")),
+                    Ok(()) => message_label_c.set_label(lang.tr("applied")),
+                    Err(e) => message_label_c.set_label(&format!("Error: {e}")),
                 },
-                (None, _) => message_label.set_label(lang.tr("no_lnk")),
-                (_, None) => message_label.set_label(lang.tr("no_icon")),
+                (None, _) => message_label_c.set_label(lang.tr("no_lnk")),
+                (_, None) => message_label_c.set_label(lang.tr("no_icon")),
             }
         });
     }
