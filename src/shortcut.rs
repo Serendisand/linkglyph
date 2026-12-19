@@ -1,4 +1,4 @@
-use lnk::ShellLink;
+use lnks::Shortcut;
 use std::path::{Path, PathBuf};
 
 pub struct ShortcutInfo {
@@ -8,16 +8,18 @@ pub struct ShortcutInfo {
 }
 
 pub fn load(path: &Path) -> Result<ShortcutInfo, String> {
-    let sl = ShellLink::open(path).map_err(|e| format!("open: {e}"))?;
+    let shortcut = Shortcut::load(path).map_err(|e| format!("load: {e}"))?;
 
-    let target = sl
-        .target()
-        .map(|s| PathBuf::from(s))
-        .filter(|p| !p.as_os_str().is_empty());
+    let target = shortcut
+        .target_path
+        .as_ref()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
 
-    let icon = sl
-        .icon_location()
-        .map(|s| PathBuf::from(s))
+    let icon = shortcut
+        .icon
+        .as_ref()
+        .map(|ic| PathBuf::from(&ic.path))
         .filter(|p| !p.as_os_str().is_empty());
 
     Ok(ShortcutInfo {
@@ -28,12 +30,14 @@ pub fn load(path: &Path) -> Result<ShortcutInfo, String> {
 }
 
 pub fn apply_icon(shortcut_path: &Path, icon_path: &Path) -> Result<(), String> {
-    let mut sl = ShellLink::open(shortcut_path).map_err(|e| format!("open: {e}"))?;
+    let mut shortcut = Shortcut::load(shortcut_path).map_err(|e| format!("load: {e}"))?;
 
-    let icon_str = icon_path
-        .to_str()
-        .ok_or_else(|| "invalid icon path".to_string())?;
+    shortcut.icon = Some(lnks::Icon {
+        path: icon_path.to_string_lossy().into_owned(),
+        index: 0,
+    });
 
-    sl.set_icon_location(Some(icon_str.to_string()));
-    sl.save(shortcut_path).map_err(|e| format!("save: {e}"))
+    shortcut
+        .save(shortcut_path)
+        .map_err(|e| format!("save: {e}"))
 }
