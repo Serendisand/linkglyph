@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LinkGlyph · 风格预览</title>
+<style>
+  /* ============ 基础 ============ */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 92px 24px 48px;
+    transition: background .45s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+  img { display: block; }
+  [hidden] { display: none !important; }
+
+  /* ============ 顶部风格切换条 ============ */
+  .switcher {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 999px;
+    background: rgba(18, 18, 22, .88);
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .28);
+    backdrop-filter: blur(12px);
+    color: #eee;
+    font: 600 13px/1 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+    white-space: nowrap;
+  }
+  .switcher button {
+    padding: 8px 16px;
+    border-radius: 999px;
+    color: #9a9aa2;
+    transition: background .2s, color .2s;
+  }
+  .switcher button:hover { color: #fff; }
+  .switcher button.active { background: #fff; color: #111; }
+  .switcher button small { font-weight: 500; opacity: .55; margin-left: 6px; }
+  .switcher .hint {
+    padding: 0 14px 0 10px;
+    color: #6e6e78;
+    font-weight: 500;
+    font-size: 12px;
+  }
+
+  /* ============ 应用窗口（共享骨架） ============ */
+  .app {
+    position: relative;
+    width: min(600px, 100%);
+    overflow: hidden;
+  }
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .brand-mark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+  }
+  .brand-text { min-width: 0; }
+  .brand-title { line-height: 1.1; }
+  .brand-sub { margin-top: 4px; }
+  .lang-btn { flex: none; white-space: nowrap; }
+  .steps { display: flex; flex-direction: column; }
+  .step-head { display: flex; align-items: center; gap: 12px; }
+  .step-title { flex: 1; min-width: 0; }
+  .step-no { flex: none; display: grid; place-items: center; }
+  .step-body { margin-top: 14px; }
+  .row-path { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .file-path {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .file-path.empty { opacity: .55; }
+  .target-row { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+  .target-row.hidden { display: none; }
+  .target-label { flex: none; }
+  .target-value { min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+  .icon-row { display: flex; align-items: center; gap: 14px; }
+  .icon-preview {
+    flex: none;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+  }
+  .icon-preview img { width: 100%; height: 100%; object-fit: contain; }
+  .icon-meta { min-width: 0; }
+  .icon-name { overflow-wrap: anywhere; word-break: break-all; }
+  .app-footer { display: flex; flex-direction: column; }
+  .apply-btn { width: 100%; }
+  .status { display: none; align-items: center; gap: 8px; }
+  .status.show { display: flex; }
+  .status-text { min-width: 0; overflow-wrap: anywhere; }
+
+  /* ========================================================
+     A · 墨印 — 宣纸 / 印泥朱砂 / 宋楷衬线
+     ======================================================== */
+  body[data-theme="ink"] {
+    background:
+      radial-gradient(120% 90% at 50% 0%, #f0e7d4 0%, #e4d8c0 55%, #d6c7ab 100%);
+    color: #23201c;
+    font-family: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", sans-serif;
+  }
+  body[data-theme="ink"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .5;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E");
+  }
+  body[data-theme="ink"] .app {
+    background:
+      linear-gradient(180deg, rgba(255, 252, 244, .92), rgba(246, 240, 226, .94));
+    border: 1px solid rgba(35, 32, 28, .28);
+    border-radius: 2px;
+    padding: 34px 40px 34px;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, .7) inset,
+      0 30px 70px -26px rgba(64, 44, 20, .55),
+      0 2px 6px rgba(64, 44, 20, .18);
+    color: #23201c;
+    animation: inkIn .6s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  body[data-theme="ink"] .app::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #b8402e 0%, #b8402e 34%, rgba(184, 64, 46, 0) 34.5%);
+  }
+  @keyframes inkIn {
+    from { opacity: 0; transform: translateY(10px); filter: blur(3px); }
+    to   { opacity: 1; transform: none; filter: none; }
+  }
+  body[data-theme="ink"] .brand-mark {
+    width: 46px; height: 46px;
+    background: #b8402e;
+    color: #fdf7ea;
+    font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+    font-size: 27px;
+    border-radius: 4px;
+    box-shadow: 0 0 0 2px #f6f0e2, 0 0 0 3px #b8402e, 2px 3px 0 rgba(120, 40, 25, .25);
+    transform: rotate(-2deg);
+  }
+  body[data-theme="ink"] .brand-title {
+    font-family: "FangSong", "STFangsong", "Songti SC", "SimSun", serif;
+    font-size: 27px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    color: #1f1b17;
+  }
+  body[data-theme="ink"] .brand-sub {
+    font-family: "STKaiti", "KaiTi", "Kaiti SC", "FangSong", serif;
+    font-size: 13px;
+    letter-spacing: .34em;
+    color: #7a6f60;
+  }
+  body[data-theme="ink"] .lang-btn {
+    font-family: "FangSong", "STFangsong", "SimSun", serif;
+    font-size: 13px;
+    letter-spacing: .18em;
+    padding: 6px 12px;
+    color: #23201c;
+    border: 1px solid rgba(35, 32, 28, .4);
+    border-radius: 2px;
+    transition: .2s;
+  }
+  body[data-theme="ink"] .lang-btn:hover { background: #23201c; color: #f6f0e2; }
+  body[data-theme="ink"] .steps { margin-top: 24px; }
+  body[data-theme="ink"] .step {
+    padding: 22px 0;
+    border-top: 1px solid rgba(35, 32, 28, .16);
+  }
+  body[data-theme="ink"] .step-no {
+    width: 30px; height: 30px;
+    font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+    font-size: 15px;
+    color: #b8402e;
+    border: 1px solid #b8402e;
+    border-radius: 3px;
+    transform: rotate(1.5deg);
+  }
+  body[data-theme="ink"] .step-title {
+    font-family: "FangSong", "STFangsong", "Songti SC", "SimSun", serif;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: .12em;
+  }
+  body[data-theme="ink"] .pick-btn {
+    font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+    font-size: 14px;
+    letter-spacing: .1em;
+    color: #b8402e;
+    padding: 4px 2px;
+    border-bottom: 1px dashed rgba(184, 64, 46, .55);
+    transition: .2s;
+  }
+  body[data-theme="ink"] .pick-btn:hover { color: #8f2c1d; border-bottom-style: solid; }
+  body[data-theme="ink"] .pick-btn::after { content: " →"; }
+  body[data-theme="ink"] .file-path {
+    font-size: 14px;
+    line-height: 1.7;
+    color: #2b2620;
+  }
+  body[data-theme="ink"] .file-path.empty {
+    font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+    letter-spacing: .06em;
+  }
+  body[data-theme="ink"] .target-label {
+    font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+    font-size: 12px;
+    color: #b8402e;
+    letter-spacing: .12em;
+    padding: 1px 7px;
+    border: 1px solid rgba(184, 64, 46, .55);
+    border-radius: 2px;
+  }
+  body[data-theme="ink"] .target-value { font-size: 13px; color: #6f6557; }
+  body[data-theme="ink"] .icon-preview {
+    width: 60px; height: 60px;
+    border: 1px dashed rgba(35, 32, 28, .38);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, .35);
+    color: #b9ad97;
+    font-family: "STKaiti", "KaiTi", serif;
+    font-size: 22px;
+  }
+  body[data-theme="ink"] .icon-preview.has-img {
+    border-style: solid;
+    border-color: rgba(35, 32, 28, .22);
+    background: #fff;
+    padding: 5px;
+    box-shadow: 0 6px 16px -8px rgba(64, 44, 20, .45);
+  }
+  body[data-theme="ink"] .icon-name { font-size: 14px; color: #2b2620; }
+  body[data-theme="ink"] .icon-name.empty {
+    font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+    color: #8a7f6f;
+  }
+  body[data-theme="ink"] .icon-hint {
+    margin-top: 5px;
+    font-size: 11px;
+    letter-spacing: .14em;
+    color: #a09380;
+  }
+  body[data-theme="ink"] .app-footer {
+    margin-top: 26px;
+    padding-top: 24px;
+    border-top: 1px solid rgba(35, 32, 28, .16);
+    align-items: center;
+    gap: 16px;
+  }
+  body[data-theme="ink"] .apply-btn {
+    width: auto;
+    padding: 13px 54px;
+    background: #b8402e;
+    color: #fbf4e6;
+    font-family: "FangSong", "STFangsong", "Songti SC", "SimSun", serif;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: .42em;
+    text-indent: .42em;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px #8f2c1d, 0 8px 20px -10px rgba(143, 44, 29, .8);
+    transition: transform .12s, background .2s, box-shadow .2s;
+  }
+  body[data-theme="ink"] .apply-btn:hover {
+    background: #a13422;
+    box-shadow: 0 0 0 1px #7a2416, 0 12px 24px -10px rgba(143, 44, 29, .9);
+  }
+  body[data-theme="ink"] .apply-btn:active { transform: translateY(1px); }
+  body[data-theme="ink"] .status {
+    font-family: "FangSong", "STFangsong", "SimSun", serif;
+    font-size: 13px;
+    letter-spacing: .1em;
+    padding: 4px 12px;
+    border: 1px solid rgba(35, 32, 28, .3);
+    border-radius: 2px;
+  }
+  body[data-theme="ink"] .status.ok { color: #b8402e; border-color: rgba(184, 64, 46, .55); background: rgba(184, 64, 46, .06); }
+  body[data-theme="ink"] .status.ok::before { content: "✓"; }
+  body[data-theme="ink"] .status.err { color: #8a2a1c; border-color: rgba(138, 42, 28, .5); background: rgba(138, 42, 28, .07); }
+  body[data-theme="ink"] .status.err::before { content: "！"; }
+  body[data-theme="ink"] .status.info { color: #6f6557; }
+
+  /* ========================================================
+     B · 夜航终端 — CRT 磷光绿 / 等宽 / 扫描线
+     ======================================================== */
+  body[data-theme="term"] {
+    background:
+      radial-gradient(90% 70% at 50% 35%, #0d1c13 0%, #060c09 55%, #030604 100%);
+    color: #bdf5cc;
+    font-family: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Consolas", "Sarasa Mono SC", "Microsoft YaHei UI", monospace;
+  }
+  body[data-theme="term"] .app {
+    background: #08110c;
+    border: 1px solid #1d4b30;
+    border-radius: 8px;
+    padding: 26px 30px 28px;
+    box-shadow:
+      0 0 0 1px rgba(77, 255, 140, .06),
+      0 0 60px -8px rgba(77, 255, 140, .22),
+      0 30px 80px -30px rgba(0, 0, 0, .9);
+    color: #bdf5cc;
+    font-size: 13px;
+    animation: termOn .55s steps(6) both;
+  }
+  @keyframes termOn {
+    0% { opacity: 0; filter: brightness(3); }
+    60% { opacity: 1; filter: brightness(1.6); }
+    100% { filter: brightness(1); }
+  }
+  body[data-theme="term"] .app::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0, 0, 0, .5) 100%);
+  }
+  body[data-theme="term"] .app-header {
+    padding-bottom: 16px;
+    border-bottom: 1px dashed #1d4b30;
+  }
+  body[data-theme="term"] .brand { gap: 12px; }
+  body[data-theme="term"] .brand-mark {
+    width: 40px; height: 40px;
+    background: #4dff8c;
+    color: #04140a;
+    font-size: 15px;
+    border-radius: 4px;
+    box-shadow: 0 0 18px rgba(77, 255, 140, .55);
+  }
+  body[data-theme="term"] .brand-title {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: .22em;
+    color: #e4ffec;
+    text-shadow: 0 0 12px rgba(77, 255, 140, .5);
+  }
+  body[data-theme="term"] .brand-sub {
+    font-size: 11px;
+    letter-spacing: .08em;
+    color: #4f9a6b;
+  }
+  body[data-theme="term"] .lang-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    letter-spacing: .08em;
+    color: #4dff8c;
+    border: 1px solid #2b6e45;
+    border-radius: 3px;
+    transition: .18s;
+  }
+  body[data-theme="term"] .lang-btn:hover { background: #4dff8c; color: #04140a; box-shadow: 0 0 16px rgba(77, 255, 140, .5); }
+  body[data-theme="term"] .steps { margin-top: 20px; gap: 14px; }
+  body[data-theme="term"] .step {
+    padding: 14px 16px 16px;
+    background: #0a1610;
+    border: 1px solid #173b27;
+    border-radius: 4px;
+    position: relative;
+  }
+  body[data-theme="term"] .step::before {
+    content: "";
+    position: absolute;
+    top: -1px; left: -1px;
+    width: 10px; height: 10px;
+    border-top: 2px solid #4dff8c;
+    border-left: 2px solid #4dff8c;
+  }
+  body[data-theme="term"] .step-no {
+    font-size: 12px;
+    color: #4dff8c;
+    letter-spacing: .05em;
+    opacity: .9;
+  }
+  body[data-theme="term"] .step-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .14em;
+    color: #d9ffe4;
+  }
+  body[data-theme="term"] .pick-btn {
+    padding: 5px 11px;
+    font-size: 12px;
+    letter-spacing: .08em;
+    color: #4dff8c;
+    border: 1px solid #2b6e45;
+    border-radius: 3px;
+    transition: .18s;
+  }
+  body[data-theme="term"] .pick-btn:hover { background: #4dff8c; color: #04140a; box-shadow: 0 0 14px rgba(77, 255, 140, .45); }
+  body[data-theme="term"] .step-body { margin-top: 12px; }
+  body[data-theme="term"] .file-path::before { content: "> "; color: #3f7a55; }
+  body[data-theme="term"] .file-path {
+    font-size: 13px;
+    line-height: 1.6;
+    color: #a8f0bd;
+  }
+  body[data-theme="term"] .file-path.empty { color: #3f7a55; }
+  body[data-theme="term"] .file-path.empty::after {
+    content: "▌";
+    margin-left: 2px;
+    color: #4dff8c;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  body[data-theme="term"] .target-label {
+    font-size: 11px;
+    color: #ffcc66;
+    letter-spacing: .1em;
+  }
+  body[data-theme="term"] .target-value { font-size: 12px; color: #e0b45a; }
+  body[data-theme="term"] .icon-preview {
+    width: 56px; height: 56px;
+    border: 1px dashed #2b6e45;
+    border-radius: 4px;
+    background: #071009;
+    color: #2f6d47;
+    font-size: 18px;
+  }
+  body[data-theme="term"] .icon-preview.has-img {
+    border-style: solid;
+    border-color: #2b6e45;
+    padding: 6px;
+    box-shadow: 0 0 18px -4px rgba(77, 255, 140, .4);
+  }
+  body[data-theme="term"] .icon-name { font-size: 13px; color: #a8f0bd; }
+  body[data-theme="term"] .icon-name.empty { color: #3f7a55; }
+  body[data-theme="term"] .icon-hint {
+    margin-top: 5px;
+    font-size: 10px;
+    letter-spacing: .1em;
+    color: #2f6d47;
+  }
+  body[data-theme="term"] .app-footer { margin-top: 20px; gap: 14px; }
+  body[data-theme="term"] .apply-btn {
+    padding: 14px 0;
+    background: #4dff8c;
+    color: #04140a;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: .22em;
+    border-radius: 4px;
+    box-shadow: 0 0 22px -4px rgba(77, 255, 140, .55);
+    transition: .16s;
+  }
+  body[data-theme="term"] .apply-btn:hover {
+    background: #8fffaf;
+    box-shadow: 0 0 30px 0 rgba(77, 255, 140, .7);
+    letter-spacing: .28em;
+  }
+  body[data-theme="term"] .apply-btn:active { transform: translateY(1px); }
+  body[data-theme="term"] .status { font-size: 12px; letter-spacing: .06em; }
+  body[data-theme="term"] .status.ok { color: #4dff8c; }
+  body[data-theme="term"] .status.ok::before { content: "[ OK ]"; }
+  body[data-theme="term"] .status.err { color: #ff6b6b; }
+  body[data-theme="term"] .status.err::before { content: "[ ERR ]"; }
+  body[data-theme="term"] .status.info { color: #ffcc66; }
+  body[data-theme="term"] .status.info::before { content: "[ .. ]"; }
+
+  /* ========================================================
+     C · 贴纸波普 — 奶油底 / 粗描边 / 硬阴影
+     ======================================================== */
+  body[data-theme="sticker"] {
+    background:
+      radial-gradient(#ffb9a6 1.6px, transparent 1.7px) 0 0 / 26px 26px,
+      linear-gradient(160deg, #fff1d6 0%, #ffe3d1 100%);
+    color: #1f1a17;
+    font-family: "YouYuan", "Yuanti SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  }
+  body[data-theme="sticker"] .app {
+    background: #fffaf0;
+    border: 3px solid #1f1a17;
+    border-radius: 24px;
+    padding: 28px 30px 30px;
+    box-shadow: 9px 9px 0 #1f1a17;
+    color: #1f1a17;
+    animation: popIn .45s cubic-bezier(.34, 1.56, .64, 1) both;
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(.92) rotate(-1deg); }
+    to   { opacity: 1; transform: none; }
+  }
+  body[data-theme="sticker"] .app-header { padding-bottom: 18px; }
+  body[data-theme="sticker"] .brand { gap: 14px; }
+  body[data-theme="sticker"] .brand-mark {
+    width: 52px; height: 52px;
+    background: #ffd23f;
+    border: 3px solid #1f1a17;
+    border-radius: 16px;
+    box-shadow: 4px 4px 0 #1f1a17;
+    color: #1f1a17;
+    font-size: 21px;
+    font-weight: 900;
+    letter-spacing: -.04em;
+    transform: rotate(-6deg);
+  }
+  body[data-theme="sticker"] .brand-title {
+    font-size: 27px;
+    font-weight: 900;
+    letter-spacing: -.01em;
+  }
+  body[data-theme="sticker"] .brand-sub {
+    margin-top: 4px;
+    display: inline-block;
+    padding: 3px 10px;
+    background: #4fd1a5;
+    border: 2px solid #1f1a17;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    transform: rotate(-1.5deg);
+  }
+  body[data-theme="sticker"] .lang-btn {
+    padding: 8px 16px;
+    background: #fff;
+    border: 3px solid #1f1a17;
+    border-radius: 999px;
+    box-shadow: 3px 3px 0 #1f1a17;
+    font-weight: 700;
+    font-size: 13px;
+    transition: transform .12s, box-shadow .12s, background .12s;
+  }
+  body[data-theme="sticker"] .lang-btn:hover { background: #ffd23f; transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #1f1a17; }
+  body[data-theme="sticker"] .lang-btn:active { transform: translate(3px, 3px); box-shadow: 0 0 0 #1f1a17; }
+  body[data-theme="sticker"] .steps { margin-top: 6px; gap: 18px; }
+  body[data-theme="sticker"] .step {
+    background: #fff;
+    border: 3px solid #1f1a17;
+    border-radius: 18px;
+    padding: 16px 18px 18px;
+    box-shadow: 5px 5px 0 #1f1a17;
+  }
+  body[data-theme="sticker"] .step:nth-child(1) { transform: rotate(-.7deg); }
+  body[data-theme="sticker"] .step:nth-child(2) { transform: rotate(.6deg); }
+  body[data-theme="sticker"] .step-no {
+    width: 32px; height: 32px;
+    background: #ffd23f;
+    border: 3px solid #1f1a17;
+    border-radius: 50%;
+    font-size: 15px;
+    font-weight: 900;
+  }
+  body[data-theme="sticker"] .step-title { font-size: 17px; font-weight: 900; }
+  body[data-theme="sticker"] .pick-btn {
+    padding: 7px 16px;
+    background: #4fd1a5;
+    border: 3px solid #1f1a17;
+    border-radius: 999px;
+    box-shadow: 3px 3px 0 #1f1a17;
+    font-size: 13px;
+    font-weight: 700;
+    transition: transform .12s, box-shadow .12s, background .12s;
+  }
+  body[data-theme="sticker"] .pick-btn:hover { background: #7fe6c4; transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #1f1a17; }
+  body[data-theme="sticker"] .pick-btn:active { transform: translate(3px, 3px); box-shadow: 0 0 0 #1f1a17; }
+  body[data-theme="sticker"] .step-body { margin-top: 12px; }
+  body[data-theme="sticker"] .file-path {
+    display: inline-block;
+    padding: 7px 12px;
+    background: #f5ecdb;
+    border: 2px dashed #b9a988;
+    border-radius: 10px;
+    font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.55;
+    color: #2a231d;
+  }
+  body[data-theme="sticker"] .file-path.empty { border-style: dashed; background: #fbf5e8; color: #8b7d68; font-family: inherit; font-size: 13px; }
+  body[data-theme="sticker"] .target-row { margin-top: 10px; }
+  body[data-theme="sticker"] .target-label {
+    padding: 2px 9px;
+    background: #ff6a4d;
+    color: #fff;
+    border: 2px solid #1f1a17;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  body[data-theme="sticker"] .target-value {
+    font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5c5145;
+  }
+  body[data-theme="sticker"] .icon-preview {
+    width: 64px; height: 64px;
+    background: #ffd23f;
+    border: 3px solid #1f1a17;
+    border-radius: 16px;
+    box-shadow: 3px 3px 0 #1f1a17;
+    color: #1f1a17;
+    font-size: 26px;
+    font-weight: 900;
+    transform: rotate(-3deg);
+  }
+  body[data-theme="sticker"] .icon-preview.has-img {
+    background: #fff;
+    padding: 6px;
+  }
+  body[data-theme="sticker"] .icon-name { font-size: 14px; font-weight: 700; }
+  body[data-theme="sticker"] .icon-name.empty { color: #8b7d68; }
+  body[data-theme="sticker"] .icon-hint {
+    margin-top: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #a3937c;
+    letter-spacing: .03em;
+  }
+  body[data-theme="sticker"] .app-footer { margin-top: 24px; gap: 16px; align-items: center; }
+  body[data-theme="sticker"] .apply-btn {
+    padding: 14px 0;
+    background: #ff6a4d;
+    color: #fff;
+    border: 3px solid #1f1a17;
+    border-radius: 999px;
+    box-shadow: 6px 6px 0 #1f1a17;
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: .12em;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, .18);
+    transition: transform .12s, box-shadow .12s, background .12s;
+  }
+  body[data-theme="sticker"] .apply-btn:hover { background: #ff8068; transform: translate(-2px, -2px); box-shadow: 8px 8px 0 #1f1a17; }
+  body[data-theme="sticker"] .apply-btn:active { transform: translate(4px, 4px); box-shadow: 2px 2px 0 #1f1a17; }
+  body[data-theme="sticker"] .status {
+    padding: 8px 16px;
+    border: 2px solid #1f1a17;
+    border-radius: 12px;
+    box-shadow: 3px 3px 0 #1f1a17;
+    font-size: 13px;
+    font-weight: 700;
+    transform: rotate(-1.2deg);
+  }
+  body[data-theme="sticker"] .status.ok { background: #ffd23f; }
+  body[data-theme="sticker"] .status.ok::before { content: "✦"; }
+  body[data-theme="sticker"] .status.err { background: #ff9c9c; }
+  body[data-theme="sticker"] .status.err::before { content: "✕"; }
+  body[data-theme="sticker"] .status.info { background: #c9f2e4; }
+  body[data-theme="sticker"] .status.info::before { content: "…"; }
+
+  @media (max-width: 620px) {
+    body { padding-top: 104px; }
+    .switcher { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 24px); border-radius: 20px; }
+    .switcher .hint { display: none; }
+    body[data-theme="ink"] .app { padding: 26px 22px; }
+    body[data-theme="term"] .app { padding: 20px 18px; }
+    body[data-theme="sticker"] .app { padding: 20px 18px; }
+  }
+</style>
+</head>
+<body data-theme="ink">
+
+  <!-- 风格切换（不属于应用本体） -->
+  <nav class="switcher" aria-label="风格切换">
+    <button data-pick="ink" class="active">A · 墨印<small>宣纸朱砂</small></button>
+    <button data-pick="term">B · 夜航终端<small>CRT 磷光</small></button>
+    <button data-pick="sticker">C · 贴纸波普<small>粗描边硬阴影</small></button>
+    <span class="hint">按 1 / 2 / 3 切换</span>
+  </nav>
+
+  <!-- 应用窗口原型 -->
+  <div class="app" role="application">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" id="brandMark">印</div>
+        <div class="brand-text">
+          <h1 class="brand-title">LinkGlyph</h1>
+          <p class="brand-sub" id="brandSub">快捷方式图标替换</p>
+        </div>
+      </div>
+      <button class="lang-btn" id="langBtn" type="button">EN</button>
+    </header>
+
+    <main class="steps">
+      <section class="step">
+        <div class="step-head">
+          <span class="step-no" id="stepNo1">壹</span>
+          <span class="step-title" id="tLnk">选择快捷方式</span>
+          <button class="pick-btn" id="pickLnk" type="button">选择 .lnk</button>
+        </div>
+        <div class="step-body">
+          <div class="row-path">
+            <p class="file-path empty" id="lnkPath">尚未选择快捷方式</p>
+          </div>
+          <div class="target-row hidden" id="targetRow">
+            <span class="target-label" id="targetLabel">目标</span>
+            <span class="target-value" id="targetValue"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-head">
+          <span class="step-no" id="stepNo2">贰</span>
+          <span class="step-title" id="tIcon">选择图标文件</span>
+          <button class="pick-btn" id="pickIcon" type="button">选择图片</button>
+        </div>
+        <div class="step-body">
+          <div class="icon-row">
+            <div class="icon-preview" id="iconPreview"><span id="iconPlaceholder">?</span><img id="iconImg" alt="" hidden /></div>
+            <div class="icon-meta">
+              <p class="icon-name empty" id="iconName">尚未选择图标</p>
+              <p class="icon-hint" id="iconHint">ICO / PNG / JPG / BMP / GIF / WEBP / TIFF</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <button class="apply-btn" id="applyBtn" type="button">应用图标</button>
+      <p class="status" id="status"><span class="status-text" id="statusText"></span></p>
+    </footer>
+  </div>
+
+<script>
+  // ---------- 演示数据 ----------
+  const DEMO_LNKS = [
+    { lnk: "C:\\Users\\Admin\\Desktop\\哔哩哔哩.lnk", target: "D:\\Apps\\bilibili\\bilibili.exe" },
+    { lnk: "C:\\Users\\Admin\\Desktop\\Visual Studio Code.lnk", target: "C:\\Program Files\\Microsoft VS Code\\Code.exe" },
+    { lnk: "C:\\Users\\Admin\\Desktop\\原神.lnk", target: "D:\\Games\\Genshin Impact\\GenshinImpact.exe" },
+  ];
+  const DEMO_ICONS = [
+    { name: "sakura.png", bg: "#ff6a4d", fg: "#ffd23f", ch: "S" },
+    { name: "miku.png", bg: "#4fd1a5", fg: "#2f6fed", ch: "M" },
+    { name: "neko.jpg", bg: "#ffd23f", fg: "#ff6a4d", ch: "N" },
+  ];
+  function iconDataUrl(ic) {
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>` +
+      `<rect width='64' height='64' rx='14' fill='${ic.bg}'/>` +
+      `<circle cx='46' cy='18' r='7' fill='#fff' opacity='.75'/>` +
+      `<text x='32' y='44' font-family='Arial Black,Arial' font-size='30' font-weight='900' text-anchor='middle' fill='${ic.fg}'>${ic.ch}</text>` +
+      `</svg>`;
+    return "data:image/svg+xml," + encodeURIComponent(svg);
+  }
+
+  // ---------- 文案 ----------
+  const STR = {
+    zh: {
+      sub: "快捷方式图标替换",
+      lang: "EN",
+      tLnk: "选择快捷方式",
+      tIcon: "选择图标文件",
+      pickLnk: "选择 .lnk",
+      pickIcon: "选择图片",
+      apply: "应用图标",
+      noLnk: "尚未选择快捷方式",
+      noIcon: "尚未选择图标",
+      target: "目标",
+      reading: "读取中…",
+      applied: "图标已应用",
+      needLnk: "请先选择快捷方式",
+      needIcon: "请先选择图标",
+      iconHint: "ICO / PNG / JPG / BMP / GIF / WEBP / TIFF",
+    },
+    en: {
+      sub: "Shortcut Icon Setter",
+      lang: "中文",
+      tLnk: "Select Shortcut",
+      tIcon: "Select Icon File",
+      pickLnk: "Choose .lnk",
+      pickIcon: "Choose Image",
+      apply: "Apply Icon",
+      noLnk: "No shortcut selected",
+      noIcon: "No icon selected",
+      target: "Target",
+      reading: "Reading…",
+      applied: "Icon applied",
+      needLnk: "Select a shortcut first",
+      needIcon: "Select an icon first",
+      iconHint: "ICO / PNG / JPG / BMP / GIF / WEBP / TIFF",
+    },
+  };
+
+  const THEME = {
+    ink:     { mark: "印", steps: ["壹", "贰"] },
+    term:    { mark: "LG", steps: ["01", "02"] },
+    sticker: { mark: "LG", steps: ["1", "2"] },
+  };
+
+  // ---------- 状态 ----------
+  const state = {
+    theme: "ink",
+    lang: "zh",
+    lnk: null,
+    target: null,
+    icon: null,
+    msg: null, // { type: "ok" | "err" | "info", text }
+    lnkCursor: 0,
+    iconCursor: 0,
+    busy: false,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function render() {
+    const t = STR[state.lang];
+    const th = THEME[state.theme];
+
+    $("brandMark").textContent = th.mark;
+    $("brandSub").textContent = t.sub;
+    $("langBtn").textContent = t.lang;
+    $("stepNo1").textContent = th.steps[0];
+    $("stepNo2").textContent = th.steps[1];
+    $("tLnk").textContent = t.tLnk;
+    $("tIcon").textContent = t.tIcon;
+    $("pickLnk").textContent = t.pickLnk;
+    $("pickIcon").textContent = t.pickIcon;
+    $("applyBtn").textContent = t.apply;
+    $("targetLabel").textContent = t.target;
+    $("iconHint").textContent = t.iconHint;
+
+    // 快捷方式
+    const lnkPath = $("lnkPath");
+    if (state.lnk) {
+      lnkPath.textContent = state.lnk;
+      lnkPath.classList.remove("empty");
+    } else {
+      lnkPath.textContent = t.noLnk;
+      lnkPath.classList.add("empty");
+    }
+    const targetRow = $("targetRow");
+    if (state.target) {
+      targetRow.classList.remove("hidden");
+      $("targetValue").textContent = state.target;
+    } else {
+      targetRow.classList.add("hidden");
+      $("targetValue").textContent = "";
+    }
+
+    // 图标
+    const iconName = $("iconName");
+    if (state.icon) {
+      iconName.textContent = state.icon.name;
+      iconName.classList.remove("empty");
+    } else {
+      iconName.textContent = t.noIcon;
+      iconName.classList.add("empty");
+    }
+    const preview = $("iconPreview");
+    const img = $("iconImg");
+    const ph = $("iconPlaceholder");
+    if (state.icon) {
+      img.src = iconDataUrl(state.icon);
+      img.hidden = false;
+      ph.hidden = true;
+      preview.classList.add("has-img");
+    } else {
+      img.hidden = true;
+      img.removeAttribute("src");
+      ph.hidden = false;
+      preview.classList.remove("has-img");
+    }
+
+    // 状态提示
+    const status = $("status");
+    if (state.msg && state.msg.text) {
+      status.className = "status show " + state.msg.type;
+      $("statusText").textContent = state.msg.text;
+    } else {
+      status.className = "status";
+      $("statusText").textContent = "";
+    }
+  }
+
+  function setTheme(theme) {
+    state.theme = theme;
+    document.body.dataset.theme = theme;
+    document.querySelectorAll(".switcher button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.pick === theme);
+    });
+    try { history.replaceState(null, "", "#" + theme); } catch (_) {}
+    render();
+  }
+
+  // ---------- 交互 ----------
+  document.querySelectorAll(".switcher button").forEach((b) => {
+    b.addEventListener("click", () => setTheme(b.dataset.pick));
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    const map = { "1": "ink", "2": "term", "3": "sticker" };
+    if (map[e.key]) setTheme(map[e.key]);
+  });
+
+  $("langBtn").addEventListener("click", () => {
+    state.lang = state.lang === "zh" ? "en" : "zh";
+    render();
+  });
+
+  $("pickLnk").addEventListener("click", () => {
+    if (state.busy) return;
+    state.busy = true;
+    state.msg = { type: "info", text: STR[state.lang].reading };
+    render();
+    // 模拟文件框读取延迟
+    setTimeout(() => {
+      const item = DEMO_LNKS[state.lnkCursor++ % DEMO_LNKS.length];
+      state.lnk = item.lnk;
+      state.target = item.target;
+      state.msg = null;
+      state.busy = false;
+      render();
+    }, 320);
+  });
+
+  $("pickIcon").addEventListener("click", () => {
+    if (state.busy) return;
+    state.busy = true;
+    state.msg = { type: "info", text: STR[state.lang].reading };
+    render();
+    setTimeout(() => {
+      state.icon = DEMO_ICONS[state.iconCursor++ % DEMO_ICONS.length];
+      state.msg = null;
+      state.busy = false;
+      render();
+    }, 320);
+  });
+
+  $("applyBtn").addEventListener("click", () => {
+    const t = STR[state.lang];
+    if (!state.lnk) {
+      state.msg = { type: "err", text: t.needLnk };
+    } else if (!state.icon) {
+      state.msg = { type: "err", text: t.needIcon };
+    } else {
+      state.msg = { type: "ok", text: t.applied };
+    }
+    render();
+  });
+
+  // 初始化：支持 #ink / #term / #sticker
+  const hash = location.hash.replace("#", "");
+  setTheme(THEME[hash] ? hash : "ink");
+</script>
+</body>
+</html>
