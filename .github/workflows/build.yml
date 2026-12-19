@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "要构建的 tag（例如 v0.4.0）"
+        description: "版本号（仅填数字，例如 0.4.0，v 会自动补上）"
         required: true
         type: string
-        default: "v0.4.0"
+        # 不设置 default
 
 permissions:
   contents: write
@@ -16,10 +16,12 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Checkout at requested tag
+      - name: Checkout requested tag
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          ref: v${{ inputs.tag }}
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -41,8 +43,8 @@ jobs:
       - name: Create pre-release and upload exe
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag }}
-          name: LinkGlyph ${{ inputs.tag }}
+          tag_name: v${{ inputs.tag }}
+          name: LinkGlyph v${{ inputs.tag }}
           prerelease: true
           files: target/x86_64-pc-windows-msvc/release/LinkGlyph.exe
           fail_on_unmatched_files: true
