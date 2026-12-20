@@ -34,6 +34,8 @@ impl Lang {
             (Lang::Zh, "error_apply") => "写入快捷方式失败",
             (Lang::Zh, "dlg_lnk_title") => "选择快捷方式 (.lnk)",
             (Lang::Zh, "dlg_icon_title") => "选择图标文件",
+            (Lang::Zh, "allow_folder") => "允许文件夹快捷方式",
+            (Lang::Zh, "folder_disabled") => "文件夹快捷方式已关闭",
 
             (Lang::En, "title") => "LinkGlyph",
             (Lang::En, "sub") => "Shortcut Icon Setter",
@@ -55,6 +57,8 @@ impl Lang {
             (Lang::En, "error_apply") => "Failed to write shortcut",
             (Lang::En, "dlg_lnk_title") => "Select Shortcut (.lnk)",
             (Lang::En, "dlg_icon_title") => "Select Icon File",
+            (Lang::En, "allow_folder") => "Folder shortcuts",
+            (Lang::En, "folder_disabled") => "Folder shortcuts are disabled",
 
             _ => "",
         }

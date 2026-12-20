@@ -5,7 +5,6 @@ mod icon;
 mod shortcut;
 mod theme;
 
-use fltk::dialog::{self, FileDialogAction};
 use fltk::enums::{Align, ColorDepth, Cursor, Event, FrameType};
 use fltk::frame::Frame;
 use fltk::image::RgbImage;
@@ -62,6 +61,7 @@ const STATUS_H: i32 = 30;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Control {
     Lang,
+    FolderToggle,
     PickLnk,
     PickIcon,
     Apply,
@@ -87,6 +87,7 @@ impl Rect {
 
 struct Rects {
     lang: Rect,
+    folder_toggle: Rect,
     pick_lnk: Rect,
     pick_icon: Rect,
     apply: Rect,
@@ -96,8 +97,15 @@ fn compute_rects(f: &Fonts, lang: Lang) -> Rects {
     let lang_w = theme::measure(f.bold, 13, lang.tr("lang")) + 28;
     let pick_lnk_w = theme::measure(f.bold, 13, lang.tr("pick_lnk")) + 32;
     let pick_icon_w = theme::measure(f.bold, 13, lang.tr("pick_icon")) + 32;
+    let sub_w = theme::measure(f.bold, 12, lang.tr("sub")) + 22;
+    let folder_label_w = theme::measure(f.bold, 12, lang.tr("allow_folder"));
+    let brand_x = CX + MARK + 14;
+    let sub_y = HEAD_Y + 34;
+    let toggle_x = brand_x + sub_w + 14;
+    let toggle_w = 16 + 8 + folder_label_w;
     Rects {
         lang: Rect { x: CR - lang_w, y: 45, w: lang_w, h: 32 },
+        folder_toggle: Rect { x: toggle_x, y: sub_y, w: toggle_w, h: 22 },
         pick_lnk: Rect { x: SR - pick_lnk_w, y: ROW1_1, w: pick_lnk_w, h: 32 },
         pick_icon: Rect { x: SR - pick_icon_w, y: ROW1_2, w: pick_icon_w, h: 32 },
         apply: Rect { x: CX, y: APPLY_Y, w: CW, h: APPLY_H },
@@ -110,6 +118,7 @@ enum Message {
     Applied,
     NoLnk,
     NoIcon,
+    FolderDisabled,
     ErrorLnk(String),
     ErrorIcon(String),
     ErrorApply(String),
@@ -136,6 +145,7 @@ impl Message {
             Message::Applied => lang.tr("applied").to_string(),
             Message::NoLnk => lang.tr("need_lnk").to_string(),
             Message::NoIcon => lang.tr("need_icon").to_string(),
+            Message::FolderDisabled => lang.tr("folder_disabled").to_string(),
             Message::ErrorLnk(d) => format!("{}: {d}", lang.tr("error_lnk")),
             Message::ErrorIcon(d) => format!("{}: {d}", lang.tr("error_icon")),
             Message::ErrorApply(d) => format!("{}: {d}", lang.tr("error_apply")),
@@ -154,6 +164,8 @@ struct State {
     message: Message,
     hover: Option<Control>,
     pressed: Option<Control>,
+    allow_folder_lnk: bool,
+    app_icon: Option<RgbImage>,
 }
 
 fn main() {
@@ -163,9 +175,11 @@ fn main() {
     let mut wind = Window::new(0, 0, WIN_W, WIN_H, "LinkGlyph").center_screen();
     wind.set_color(fltk::enums::Color::from_rgb(theme::CREAM.0, theme::CREAM.1, theme::CREAM.2));
     wind.make_resizable(false);
-    // FLTK 在 Windows 上默认给窗口挂系统通用图标，这里换成打包时的应用图标
-    if let Ok(icon) = RgbImage::new(APP_ICON_RGBA, APP_ICON_SIDE, APP_ICON_SIDE, ColorDepth::Rgba8) {
-        wind.set_icon(Some(icon));
+
+    // 窗口/任务栏图标 + 头部绘制用的同一个应用图标
+    let app_icon = RgbImage::new(APP_ICON_RGBA, APP_ICON_SIDE, APP_ICON_SIDE, ColorDepth::Rgba8).ok();
+    if let Some(icon) = app_icon.as_ref() {
+        wind.set_icon(Some(icon.clone()));
     }
 
     let mut canvas = Frame::new(0, 0, WIN_W, WIN_H, None);
@@ -183,6 +197,8 @@ fn main() {
         message: Message::None,
         hover: None,
         pressed: None,
+        allow_folder_lnk: false,
+        app_icon,
     }));
 
     {
@@ -215,6 +231,9 @@ fn hit_test(s: &State, x: i32, y: i32) -> Option<Control> {
     let r = compute_rects(&s.fonts, s.lang);
     if r.lang.inflate(2).contains(x, y) {
         return Some(Control::Lang);
+    }
+    if r.folder_toggle.inflate(2).contains(x, y) {
+        return Some(Control::FolderToggle);
     }
     if r.pick_lnk.inflate(3).contains(x, y) {
         return Some(Control::PickLnk);
@@ -293,42 +312,42 @@ fn handle_event(w: &mut Frame, ev: Event, state: &Rc<RefCell<State>>) -> bool {
     }
 }
 
-fn pick_file(title: &str, filter: &str) -> Result<Option<PathBuf>, String> {
-    // 用 FLTK 自带原生文件框（GetOpenFileNameW），避开 rfd 与 FLTK 的 COM 初始化冲突
-    let mut fc = dialog::NativeFileChooser::new(dialog::FileDialogType::BrowseFile);
-    fc.set_title(title);
-    fc.set_filter(filter);
-    match fc.try_show() {
-        Ok(FileDialogAction::Success) => {
-            let p = fc.filename();
-            if p.as_os_str().is_empty() {
-                Ok(None)
-            } else {
-                Ok(Some(p))
-            }
-        }
-        Ok(FileDialogAction::Cancelled) => Ok(None),
-        Err(e) => Err(format!("dialog: {e}")),
-    }
-}
-
 fn perform(action: Control, state: &Rc<RefCell<State>>, w: &mut Frame) {
     match action {
         Control::Lang => {
             state.borrow_mut().lang.toggle();
         }
+        Control::FolderToggle => {
+            let mut s = state.borrow_mut();
+            s.allow_folder_lnk = !s.allow_folder_lnk;
+        }
         Control::PickLnk => {
-            let lang = state.borrow().lang;
+            let (lang, allow_folder) = {
+                let s = state.borrow();
+                (s.lang, s.allow_folder_lnk)
+            };
             let title = lang.tr("dlg_lnk_title");
-            match pick_file(title, "Shortcut\t*.lnk") {
+            match shortcut::pick_lnk(title, allow_folder) {
                 Ok(Some(p)) => {
                     let result = shortcut::load(&p);
                     let mut s = state.borrow_mut();
                     match result {
                         Ok(info) => {
-                            s.lnk = Some(info.path);
-                            s.target = info.target;
-                            s.message = Message::None;
+                            // 兜底：即使文件框已做了 NODEREFERENCELINKS 控制，
+                            // 仍检查目标是否为目录，避免误选。
+                            let is_folder = info
+                                .target
+                                .as_ref()
+                                .map_or(false, |t| t.is_dir());
+                            if is_folder && !allow_folder {
+                                s.lnk = None;
+                                s.target = None;
+                                s.message = Message::FolderDisabled;
+                            } else {
+                                s.lnk = Some(info.path);
+                                s.target = info.target;
+                                s.message = Message::None;
+                            }
                         }
                         Err(e) => {
                             // 读取失败则清空旧选择，避免误应用到上一个快捷方式
@@ -345,7 +364,7 @@ fn perform(action: Control, state: &Rc<RefCell<State>>, w: &mut Frame) {
         Control::PickIcon => {
             let lang = state.borrow().lang;
             let title = lang.tr("dlg_icon_title");
-            match pick_file(title, "Image\t*.{ico,png,jpg,jpeg,bmp,gif,webp,tiff}") {
+            match shortcut::pick_image(title) {
                 Ok(Some(p)) => {
                     let result = icon::ensure_ico(&p);
                     let mut s = state.borrow_mut();
@@ -401,9 +420,14 @@ fn draw_ui(s: &mut State) {
 
     // ---- 头部 ----
     let (mx, my) = (CX, HEAD_Y);
-    theme::round_fill(mx + 4, my + 4, MARK, MARK, 16, theme::INK);
-    theme::round_border(mx, my, MARK, MARK, 16, theme::INK, theme::LEMON, 3);
-    theme::label(f.bold, 20, "LG", mx, my, MARK, MARK, Align::Center | Align::Inside, theme::INK);
+    if let Some(icon) = s.app_icon.as_mut() {
+        icon.draw(mx, my, MARK, MARK);
+    } else {
+        // fallback：构建期图标缺失时退回旧样式
+        theme::round_fill(mx + 4, my + 4, MARK, MARK, 16, theme::INK);
+        theme::round_border(mx, my, MARK, MARK, 16, theme::INK, theme::LEMON, 3);
+        theme::label(f.bold, 20, "LG", mx, my, MARK, MARK, Align::Center | Align::Inside, theme::INK);
+    }
 
     let brand_x = mx + MARK + 14;
     theme::label(
@@ -423,6 +447,15 @@ fn draw_ui(s: &mut State) {
     let sub_y = HEAD_Y + 34;
     theme::round_border(brand_x, sub_y, sub_w, 22, 11, theme::INK, theme::MINT, 2);
     theme::label(f.bold, 12, sub, brand_x, sub_y, sub_w, 22, Align::Center | Align::Inside, theme::INK);
+
+    folder_toggle(
+        rects.folder_toggle,
+        s.allow_folder_lnk,
+        lang.tr("allow_folder"),
+        &f,
+        s.hover == Some(Control::FolderToggle),
+        s.pressed == Some(Control::FolderToggle),
+    );
 
     small_button(
         rects.lang,
@@ -655,4 +688,51 @@ fn small_button(r: Rect, text: &str, f: &Fonts, bg: Rgb, hover_bg: Rgb, hover: b
     theme::round_border(x, y, r.w, r.h, r.h / 2, theme::INK, fill, 3);
     let shown = theme::fit(f.bold, 13, text, r.w - 16);
     theme::label(f.bold, 13, &shown, x, y, r.w, r.h, Align::Center | Align::Inside, theme::INK);
+}
+
+/// 文件夹快捷方式开关：左侧 checkbox + 文字。
+fn folder_toggle(r: Rect, on: bool, label: &str, f: &Fonts, hover: bool, pressed: bool) {
+    let box_size = 16;
+    let off = if pressed { 1 } else { 0 };
+    let bx = r.x + off;
+    let by = r.y + (r.h - box_size) / 2 + off;
+
+    if hover && !pressed {
+        theme::round_fill(bx + 3, by + 3, box_size, box_size, 4, theme::INK);
+    }
+
+    let bg = if on {
+        theme::MINT
+    } else if hover {
+        theme::LEMON
+    } else {
+        theme::WHITE
+    };
+    theme::round_border(bx, by, box_size, box_size, 4, theme::INK, bg, 2);
+
+    if on {
+        theme::label(
+            f.bold,
+            12,
+            "✓",
+            bx,
+            by - 2,
+            box_size,
+            box_size,
+            Align::Center | Align::Inside,
+            theme::INK,
+        );
+    }
+
+    theme::label(
+        f.bold,
+        12,
+        label,
+        bx + box_size + 8,
+        r.y,
+        r.w - box_size - 8,
+        r.h,
+        Align::Left | Align::Inside,
+        theme::INK,
+    );
 }

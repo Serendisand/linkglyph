@@ -33,7 +33,7 @@ fn main() {
     icon_dir.write(&mut f).expect("write ico");
     drop(f);
 
-    // 3) 仅 Windows 目标：通过 winres 把图标写入 PE 资源
+    // 3) 仅 Windows 目标：通过 winres 把图标和发布者信息写入 PE 资源
     //    （build 脚本本身跑在宿主上，需看 CARGO_CFG_TARGET_OS 而非 cfg!）
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -41,6 +41,11 @@ fn main() {
 
     let mut res = winres::WindowsResource::new();
     res.set_icon(&ico_path);
+    res.set("CompanyName", "Serenedisand");
+    res.set("ProductName", "LinkGlyph");
+    res.set("FileDescription", "LinkGlyph — minimal Windows shortcut icon setter");
+    res.set("LegalCopyright", "MIT License © Serenedisand");
+    res.set("OriginalFilename", "LinkGlyph.exe");
     res.compile().expect("winres compile");
 }
 
