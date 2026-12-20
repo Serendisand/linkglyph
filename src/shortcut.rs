@@ -57,8 +57,7 @@ fn to_wide(s: &OsStr) -> Vec<u16> {
 }
 
 fn err_code(e: &HRESULT) -> String {
-    let win32 = e.to_win32();
-    format!("0x{:08X} ({})", e.0, win32)
+    format!("0x{:08X}", e.0)
 }
 
 fn is_cancelled(e: &windows::core::Error) -> bool {
